@@ -1,0 +1,5 @@
+scapy
+pandas
+matplotlib
+plotly
+streamlit
