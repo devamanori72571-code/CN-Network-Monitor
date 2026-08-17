@@ -13,7 +13,77 @@ from datetime import datetime
 st.set_page_config(
     page_title="Network Traffic Monitor",
     page_icon="🌐",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+
+# ============================================================
+# CUSTOM STYLING
+# ============================================================
+
+st.markdown(
+    """
+    <style>
+
+    /* Main page */
+    .main {
+        padding-top: 1rem;
+    }
+
+    /* Header */
+    .dashboard-header {
+        padding: 10px 0 20px 0;
+    }
+
+    .dashboard-title {
+        font-size: 2.6rem;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
+
+    .dashboard-subtitle {
+        font-size: 1rem;
+        opacity: 0.70;
+        margin-bottom: 15px;
+    }
+
+    /* Metric cards */
+    div[data-testid="stMetric"] {
+        background: rgba(128, 128, 128, 0.08);
+        border: 1px solid rgba(128, 128, 128, 0.18);
+        padding: 18px;
+        border-radius: 12px;
+    }
+
+    div[data-testid="stMetricLabel"] {
+        font-size: 0.95rem;
+    }
+
+    div[data-testid="stMetricValue"] {
+        font-size: 1.65rem;
+        font-weight: 700;
+    }
+
+    /* Section spacing */
+    .section-title {
+        font-size: 1.45rem;
+        font-weight: 650;
+        margin-top: 15px;
+        margin-bottom: 10px;
+    }
+
+    /* Footer */
+    .footer {
+        text-align: center;
+        opacity: 0.55;
+        padding: 20px 0;
+        font-size: 0.85rem;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True
 )
 
 
@@ -32,13 +102,20 @@ data = load_data()
 
 
 # ============================================================
-# TITLE
+# HEADER
 # ============================================================
 
-st.title("🌐 Network Traffic Monitor")
-
-st.caption(
-    "Network packet analysis using Python, Scapy, Pandas, Plotly and Streamlit"
+st.markdown(
+    """
+    <div class="dashboard-header">
+        <div class="dashboard-title">🌐 Network Traffic Monitor</div>
+        <div class="dashboard-subtitle">
+            Interactive network packet analysis and traffic visualization
+            using Python, Scapy, Pandas, Plotly and Streamlit
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True
 )
 
 
@@ -46,33 +123,43 @@ st.caption(
 # CAPTURE BUTTON
 # ============================================================
 
-if st.button("🔄 Capture 500 New Packets", type="primary"):
+capture_col1, capture_col2 = st.columns([1, 5])
 
-    with st.spinner(
-        "Capturing 500 packets... Browse normally while capture is running."
+with capture_col1:
+
+    if st.button(
+        "🔄 Capture 500 New Packets",
+        type="primary",
+        use_container_width=True
     ):
 
-        result = subprocess.run(
-            [sys.executable, "packet_capture.py"],
-            capture_output=True,
-            text=True
-        )
+        with st.spinner(
+            "Capturing 500 packets... Browse normally while capture is running."
+        ):
 
-    if result.returncode == 0:
+            result = subprocess.run(
+                [sys.executable, "packet_capture.py"],
+                capture_output=True,
+                text=True
+            )
 
-        st.session_state["capture_success"] = True
-        st.session_state["capture_time"] = datetime.now().strftime(
-            "%H:%M:%S"
-        )
+        if result.returncode == 0:
 
-        st.session_state["capture_error"] = ""
+            st.session_state["capture_success"] = True
 
-        data = load_data()
+            st.session_state["capture_time"] = (
+                datetime.now().strftime("%H:%M:%S")
+            )
 
-    else:
+            st.session_state["capture_error"] = ""
 
-        st.session_state["capture_success"] = False
-        st.session_state["capture_error"] = result.stderr
+            data = load_data()
+
+        else:
+
+            st.session_state["capture_success"] = False
+
+            st.session_state["capture_error"] = result.stderr
 
 
 # ============================================================
@@ -129,13 +216,11 @@ st.divider()
 
 st.sidebar.header("🔎 Traffic Filters")
 
-
 protocols = sorted(
     data["Protocol"]
     .dropna()
     .unique()
 )
-
 
 selected_protocols = st.sidebar.multiselect(
     "Select Protocols",
@@ -146,7 +231,46 @@ selected_protocols = st.sidebar.multiselect(
 
 filtered_data = data[
     data["Protocol"].isin(selected_protocols)
-]
+].copy()
+
+
+# ============================================================
+# PRIVACY-SAFE IP DISPLAY
+# ============================================================
+
+# Create a separate copy for dashboard display.
+# The original captured data remains unchanged.
+
+display_data = filtered_data.copy()
+
+ip_mapping = {}
+
+all_ips = pd.concat(
+    [
+        display_data["Source IP"],
+        display_data["Destination IP"]
+    ]
+).dropna().unique()
+
+
+for index, ip in enumerate(all_ips, start=1):
+
+    if ip not in ["Unknown", ""]:
+
+        ip_mapping[ip] = f"IP-{index:03d}"
+
+
+display_data["Source IP"] = (
+    display_data["Source IP"]
+    .map(ip_mapping)
+    .fillna(display_data["Source IP"])
+)
+
+display_data["Destination IP"] = (
+    display_data["Destination IP"]
+    .map(ip_mapping)
+    .fillna(display_data["Destination IP"])
+)
 
 
 # ============================================================
@@ -163,7 +287,6 @@ average_packet_size = (
     else 0
 )
 
-
 unique_ips = len(
     set(filtered_data["Source IP"].dropna())
     |
@@ -171,30 +294,35 @@ unique_ips = len(
 )
 
 
-col1, col2, col3, col4 = st.columns(4)
+# ============================================================
+# KPI CARDS
+# ============================================================
 
-
-col1.metric(
-    "📦 Packets",
-    f"{total_packets:,}"
+st.markdown(
+    '<div class="section-title">📊 Network Overview</div>',
+    unsafe_allow_html=True
 )
 
+col1, col2, col3, col4 = st.columns(4)
+
+col1.metric(
+    "📦 Total Packets",
+    f"{total_packets:,}"
+)
 
 col2.metric(
     "💾 Total Traffic",
     f"{total_bytes:,} B"
 )
 
-
 col3.metric(
-    "📊 Average Packet",
+    "📏 Average Packet",
     f"{average_packet_size:.2f} B"
 )
 
-
 col4.metric(
     "🌐 Unique IPs",
-    unique_ips
+    f"{unique_ips:,}"
 )
 
 
@@ -202,11 +330,13 @@ st.divider()
 
 
 # ============================================================
-# PROTOCOL DISTRIBUTION
+# PROTOCOL ANALYSIS
 # ============================================================
 
-st.subheader("📡 Protocol Distribution")
-
+st.markdown(
+    '<div class="section-title">📡 Protocol Analysis</div>',
+    unsafe_allow_html=True
+)
 
 protocol_counts = (
     filtered_data["Protocol"]
@@ -214,39 +344,77 @@ protocol_counts = (
     .reset_index()
 )
 
-
 protocol_counts.columns = [
     "Protocol",
     "Packets"
 ]
 
 
-fig_protocol = px.bar(
-    protocol_counts,
-    x="Protocol",
-    y="Packets",
-    text="Packets",
-    title="Packets by Protocol"
-)
+col1, col2 = st.columns(2)
 
 
-fig_protocol.update_traces(
-    textposition="outside"
-)
+# ------------------------------------------------------------
+# PROTOCOL BAR CHART
+# ------------------------------------------------------------
+
+with col1:
+
+    fig_protocol = px.bar(
+        protocol_counts,
+        x="Protocol",
+        y="Packets",
+        text="Packets",
+        title="Packets by Protocol"
+    )
+
+    fig_protocol.update_traces(
+        textposition="outside"
+    )
+
+    fig_protocol.update_layout(
+        margin=dict(l=20, r=20, t=60, b=20),
+        height=420
+    )
+
+    st.plotly_chart(
+        fig_protocol,
+        use_container_width=True
+    )
 
 
-st.plotly_chart(
-    fig_protocol,
-    width="stretch"
-)
+# ------------------------------------------------------------
+# PROTOCOL DONUT CHART
+# ------------------------------------------------------------
+
+with col2:
+
+    fig_donut = px.pie(
+        protocol_counts,
+        names="Protocol",
+        values="Packets",
+        hole=0.55,
+        title="Protocol Distribution"
+    )
+
+    fig_donut.update_layout(
+        margin=dict(l=20, r=20, t=60, b=20),
+        height=420
+    )
+
+    st.plotly_chart(
+        fig_donut,
+        use_container_width=True
+    )
 
 
 # ============================================================
 # PACKET SIZE DISTRIBUTION
 # ============================================================
 
-st.subheader("📦 Packet Size Distribution")
-
+st.markdown(
+    '<div class="section-title">📦 Packet Size Analysis</div>',
+    unsafe_allow_html=True
+)
 
 fig_size = px.histogram(
     filtered_data,
@@ -255,10 +423,14 @@ fig_size = px.histogram(
     title="Distribution of Packet Sizes"
 )
 
+fig_size.update_layout(
+    margin=dict(l=20, r=20, t=60, b=20),
+    height=430
+)
 
 st.plotly_chart(
     fig_size,
-    width="stretch"
+    use_container_width=True
 )
 
 
@@ -266,8 +438,10 @@ st.plotly_chart(
 # TRAFFIC VOLUME BY PROTOCOL
 # ============================================================
 
-st.subheader("📊 Traffic Volume by Protocol")
-
+st.markdown(
+    '<div class="section-title">📊 Traffic Volume Analysis</div>',
+    unsafe_allow_html=True
+)
 
 traffic_by_protocol = (
     filtered_data
@@ -275,7 +449,6 @@ traffic_by_protocol = (
     .sum()
     .reset_index()
 )
-
 
 traffic_by_protocol.columns = [
     "Protocol",
@@ -288,69 +461,86 @@ fig_traffic = px.bar(
     x="Protocol",
     y="Total Bytes",
     text="Total Bytes",
-    title="Total Traffic by Protocol"
+    title="Total Traffic Volume by Protocol"
 )
 
+fig_traffic.update_traces(
+    textposition="outside"
+)
+
+fig_traffic.update_layout(
+    margin=dict(l=20, r=20, t=60, b=20),
+    height=430
+)
 
 st.plotly_chart(
     fig_traffic,
-    width="stretch"
+    use_container_width=True
 )
 
 
 # ============================================================
-# SOURCE AND DESTINATION IPs
+# IP ANALYSIS
 # ============================================================
+
+st.markdown(
+    '<div class="section-title">🌐 IP Traffic Analysis</div>',
+    unsafe_allow_html=True
+)
 
 col1, col2 = st.columns(2)
 
 
+# ------------------------------------------------------------
+# TOP SOURCE IPS
+# ------------------------------------------------------------
+
 with col1:
 
-    st.subheader("🌐 Top Source IPs")
+    st.subheader("📤 Top Source IPs")
 
     source_ips = (
-        filtered_data["Source IP"]
+        display_data["Source IP"]
         .value_counts()
         .head(10)
         .reset_index()
     )
-
 
     source_ips.columns = [
         "Source IP",
         "Packets"
     ]
 
-
     st.dataframe(
         source_ips,
-        width="stretch",
+        use_container_width=True,
         hide_index=True
     )
 
 
+# ------------------------------------------------------------
+# TOP DESTINATION IPS
+# ------------------------------------------------------------
+
 with col2:
 
-    st.subheader("🎯 Top Destination IPs")
+    st.subheader("📥 Top Destination IPs")
 
     destination_ips = (
-        filtered_data["Destination IP"]
+        display_data["Destination IP"]
         .value_counts()
         .head(10)
         .reset_index()
     )
-
 
     destination_ips.columns = [
         "Destination IP",
         "Packets"
     ]
 
-
     st.dataframe(
         destination_ips,
-        width="stretch",
+        use_container_width=True,
         hide_index=True
     )
 
@@ -359,8 +549,10 @@ with col2:
 # DESTINATION PORTS
 # ============================================================
 
-st.subheader("🔌 Most Used Destination Ports")
-
+st.markdown(
+    '<div class="section-title">🔌 Port Analysis</div>',
+    unsafe_allow_html=True
+)
 
 ports = (
     filtered_data["Destination Port"]
@@ -370,16 +562,14 @@ ports = (
     .reset_index()
 )
 
-
 ports.columns = [
     "Destination Port",
     "Packets"
 ]
 
-
 st.dataframe(
     ports,
-    width="stretch",
+    use_container_width=True,
     hide_index=True
 )
 
@@ -390,12 +580,19 @@ st.dataframe(
 
 st.divider()
 
-st.subheader("📋 Captured Packet Data")
+st.markdown(
+    '<div class="section-title">📋 Captured Packet Data</div>',
+    unsafe_allow_html=True
+)
 
+st.caption(
+    f"Showing {len(display_data):,} packets based on the selected protocol filters. "
+    "IP addresses are anonymized for privacy."
+)
 
 st.dataframe(
-    filtered_data,
-    width="stretch",
+    display_data,
+    use_container_width=True,
     hide_index=True
 )
 
@@ -406,6 +603,13 @@ st.dataframe(
 
 st.divider()
 
-st.caption(
-    "CN Network Monitor • Computer Networks Portfolio Project"
+st.markdown(
+    """
+    <div class="footer">
+        CN Network Monitor • Computer Networks Portfolio Project
+        <br>
+        Built with Python • Scapy • Pandas • Plotly • Streamlit
+    </div>
+    """,
+    unsafe_allow_html=True
 )

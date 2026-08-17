@@ -1,5 +1,17 @@
+# Python
 __pycache__/
 *.pyc
+*.pyo
+
+# Virtual environments
 .venv/
+venv/
+
+# Local project/environment files
 cn-monitor/
+
+# Captured network data
 data/network_traffic.csv
+
+# VS Code settings
+.vscode/
